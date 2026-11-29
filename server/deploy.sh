@@ -5,7 +5,7 @@
 #   2. AWS の CloudShell に、このファイルの中身を全部貼り付けて Enter（KsanHub の「CloudShell で配置」も CloudShell で動かします）
 # 作るもの: DynamoDB テーブル 1つ / IAM ロール 1つ / Lambda 関数 1つ（関数URLつき）。
 # 何度実行しても同じ結果になります（2回目からは関数の中身だけ入れ替えます）。
-# 初めての配置は 2 で行います。KsanHub の配置用の鍵は IAM ロールを作れないためです（2回目からは 1 でできます）。
+# 初めての配置もどちらでもできます（2026-11-29 から、KsanHub の配置用の鍵がこの関数用の IAM ロール exit-interview-* を作れます。それより前に作った鍵は作り直します）。
 # 置く場所は東京（ap-northeast-1）です（2026-11-28 にシドニーから移しました）。CloudShell・KsanHub・CodeBuild が
 # 決めているリージョンには従いません。ほかに置くときだけ、先に EI_REGION=<リージョン> を決めます。
 # このファイルは server/make_deploy.py が作ります。手で書き換えないでください。
