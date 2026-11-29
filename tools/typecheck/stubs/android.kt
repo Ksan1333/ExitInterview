@@ -38,8 +38,6 @@ open class Intent(action: String? = null, uri: Uri? = null) {
     }
 }
 
-class ActivityNotFoundException : RuntimeException()
-
 interface SharedPreferences {
     fun getString(key: String, defValue: String?): String?
     fun getBoolean(key: String, defValue: Boolean): Boolean

@@ -148,7 +148,11 @@ class GameApp(private val ctx: Context) {
     private val updater = Updater(ctx)
     private var updateFound: Update.Release? = null
     private var updateApk: File? = null
-    private var installWhenAllowed = false
+    private var installOpenedAt: Long? = null // System.nanoTime() when 「インストール」 last opened the install screen
+
+    /** Set by close(): a download still running for this screen stops (the next screen may start its own). */
+    @Volatile
+    private var closed = false
 
     /** The installed version, shown in the settings next to 「更新を確認」. */
     val appVersion: String get() = updater.version
@@ -758,7 +762,7 @@ class GameApp(private val ctx: Context) {
                 }
             } catch (e: Exception) {
                 updateStep = UpdateStep.FAILED
-                updateNote = "確認できませんでした。インターネットにつながっているか確かめてください"
+                updateNote = Update.failedNote((e as? HttpStatusException)?.status)
             }
         }
     }
@@ -772,7 +776,9 @@ class GameApp(private val ctx: Context) {
         scope.launch {
             try {
                 val apk = withContext(Dispatchers.IO) {
-                    updater.download(r) { p -> scope.launch { if (updateStep == UpdateStep.DOWNLOADING) updateNote = "取得しています… $p%" } }
+                    updater.download(r, keepGoing = { !closed }) { p ->
+                        scope.launch { if (updateStep == UpdateStep.DOWNLOADING) updateNote = "取得しています… $p%" }
+                    }
                 }
                 updateApk = apk
                 updateStep = UpdateStep.READY
@@ -787,23 +793,24 @@ class GameApp(private val ctx: Context) {
         }
     }
 
-    /** 「インストール」: opens the install screen (first the setting that allows it, when Android asks for that). */
+    /**
+     * 「インストール」: opens Android's install screen. The first time, that screen asks for 「この提供元のアプリを許可」 itself
+     * (see Updater.install), so the app does not open the setting on its own.
+     */
     fun installUpdate() {
         val apk = updateApk ?: return
-        if (!updater.canInstall()) {
-            installWhenAllowed = true
-            updateNote = "「この提供元のアプリを許可」をオンにして戻ると、インストールの画面が開きます"
-            try {
-                updater.openInstallPermission()
-            } catch (e: Exception) {
-                updateNote = "Android の設定で Exit Interview に「不明なアプリのインストール」を許可してから、「インストール」を押してください"
-            }
-            return
-        }
-        installWhenAllowed = false
+        val now = System.nanoTime()
+        val last = installOpenedAt
+        if (last != null && now - last < 3_000_000_000L) return // a second tap before the install screen has come up
+        installOpenedAt = now
+        val firstTime = !updater.canInstall()
         try {
             updater.install(apk)
-            updateNote = "インストールの画面で「更新」を押してください（閉じたときは「インストール」でもう一度開きます）"
+            updateNote = if (firstTime) {
+                "Android の画面で「設定」を押し、「この提供元のアプリを許可」をオンにして戻ってから、「更新」か「インストール」を押してください"
+            } else {
+                "Android の画面で「更新」か「インストール」を押すと入れ替わります（閉じたときは、ここの「インストール」でもう一度開きます）"
+            }
         } catch (e: Exception) {
             updateStep = UpdateStep.FAILED
             updateNote = "インストールの画面を開けませんでした"
@@ -814,8 +821,6 @@ class GameApp(private val ctx: Context) {
 
     fun onResume() {
         resumed = true
-        // back from the setting that allows installing: go on to the install screen the player was heading for
-        if (installWhenAllowed && updateStep == UpdateStep.READY && updater.canInstall()) installUpdate()
     }
 
     fun onPause() {
@@ -823,6 +828,7 @@ class GameApp(private val ctx: Context) {
     }
 
     fun close() {
+        closed = true
         scope.cancel()
         sfx.release()
     }

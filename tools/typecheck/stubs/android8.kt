@@ -8,6 +8,7 @@ abstract class PackageManager {
     abstract fun canRequestPackageInstalls(): Boolean
 
     companion object {
+        const val GET_SIGNATURES = 0x00000040
         const val GET_SIGNING_CERTIFICATES = 0x08000000
     }
 }

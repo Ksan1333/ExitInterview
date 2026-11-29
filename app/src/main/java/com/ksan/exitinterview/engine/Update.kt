@@ -17,7 +17,8 @@ object Update {
 
     /**
      * A release that has an APK. [size] is -1 when GitHub does not say. [sha256] is the digest GitHub keeps for the file
-     * (lower-case hex), or null when it gives none.
+     * (lower-case hex), or null when it gives none (then the app does not update from it: nothing would tell a broken or
+     * swapped download).
      */
     class Release(val version: String, val apkName: String, val apkUrl: String, val size: Long, val sha256: String?)
 
@@ -46,6 +47,17 @@ object Update {
             if (x != y) return x > y
         }
         return false
+    }
+
+    /**
+     * What the settings say when asking GitHub failed. [status] is the HTTP status GitHub answered with, or null when no
+     * usable answer came (no connection, or a page that is not GitHub's, such as a Wi-Fi sign-in page).
+     */
+    fun failedNote(status: Int?): String = when (status) {
+        null -> "確認できませんでした。インターネットにつながっているか確かめてください"
+        // without a token GitHub answers 60 questions an hour from one address (a phone network may share one)
+        403, 429 -> "GitHub への問い合わせが多すぎました。1 時間ほどたってから、もう一度試してください"
+        else -> "GitHub から正しい答えが来ませんでした（HTTP $status）。しばらくしてから、もう一度試してください"
     }
 
     /** "v0.2.0" → "0.2.0". Null when the text does not start with a version. */

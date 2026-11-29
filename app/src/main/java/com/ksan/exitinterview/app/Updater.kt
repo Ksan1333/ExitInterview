@@ -1,13 +1,10 @@
 package com.ksan.exitinterview.app
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.ksan.exitinterview.engine.Update
 import java.io.File
@@ -17,6 +14,9 @@ import java.net.URL
 
 /** A reason the update cannot go on that the player should read as it is. */
 class UpdateException(message: String) : Exception(message)
+
+/** GitHub answered, but not with what was asked for (see [Update.failedNote]). */
+class HttpStatusException(val status: Int) : IOException("HTTP $status")
 
 /**
  * Downloads the APK of a newer release, makes sure it is the very file GitHub holds, this app, the version of the release and
@@ -33,12 +33,15 @@ class Updater(private val ctx: Context) {
 
     private val dir = File(ctx.cacheDir, "updates")
 
-    /** Asks GitHub for the latest release. Null when there is none yet or it has no APK. Throws IOException when it cannot ask. */
+    /**
+     * Asks GitHub for the latest release. Null when there is none yet or it has no APK. Throws [HttpStatusException] when
+     * GitHub answers with an error, and another IOException when no usable answer comes.
+     */
     fun latest(): Update.Release? {
         val c = open(Update.LATEST_API, "application/vnd.github+json")
         try {
             if (c.responseCode == 404) return null
-            if (c.responseCode !in 200..299) throw IOException("HTTP ${c.responseCode}")
+            if (c.responseCode !in 200..299) throw HttpStatusException(c.responseCode)
             val text = c.inputStream.bufferedReader().use { it.readText() }
             return try {
                 Update.parseLatest(text)
@@ -50,12 +53,19 @@ class Updater(private val ctx: Context) {
         }
     }
 
-    /** Downloads the APK of [r] and checks it; [progress] gets 0..100 now and then. Returns the checked file. */
-    fun download(r: Update.Release, progress: (Int) -> Unit): File {
+    /**
+     * Downloads the APK of [r] and checks it; [progress] gets 0..100 now and then. Stops with an IOException once [keepGoing]
+     * says no (the screen that asked for it has gone). Returns the checked file.
+     */
+    fun download(r: Update.Release, keepGoing: () -> Boolean, progress: (Int) -> Unit): File {
+        if (r.sha256 == null) {
+            throw UpdateException("Release の APK の SHA-256 が分からないため、更新できません。KsanHub か Release の APK で入れ替えてください")
+        }
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() } // never keep an older APK
-        val file = File(dir, "ExitInterview-${r.version}.apk")
-        val part = File(dir, file.name + ".part")
+        // Each download writes a file of its own and checks it before giving it the name the install screen gets, so that a
+        // download still running for a screen that has gone cannot spoil this one (nor this one that).
+        val part = File.createTempFile("download-", ".apk", dir)
         try {
             val c = open(r.apkUrl, "application/octet-stream")
             try {
@@ -67,6 +77,7 @@ class Updater(private val ctx: Context) {
                         val buf = ByteArray(64 * 1024)
                         var shown = -1
                         while (true) {
+                            if (!keepGoing()) throw IOException("stopped")
                             val n = input.read(buf)
                             if (n < 0) break
                             out.write(buf, 0, n)
@@ -85,30 +96,24 @@ class Updater(private val ctx: Context) {
             } finally {
                 c.disconnect()
             }
+            check(part, r)
+            val file = File(dir, "ExitInterview-${r.version}.apk")
             if (!part.renameTo(file)) throw IOException("cannot keep the file")
-            check(file, r)
             return file
         } catch (e: Exception) {
             part.delete()
-            file.delete()
             throw e
         }
     }
 
-    /** Whether Android lets this app open the install screen (「この提供元のアプリを許可」). */
+    /** Whether Android already lets this app open the install screen (「この提供元のアプリを許可」). */
     fun canInstall(): Boolean = ctx.packageManager.canRequestPackageInstalls()
 
-    /** Opens the system setting that lets this app install updates. */
-    fun openInstallPermission() {
-        val forThisApp = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + ctx.packageName))
-        try {
-            ctx.startActivity(forThisApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        } catch (e: ActivityNotFoundException) {
-            ctx.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }
-    }
-
-    /** Opens the system's install screen for the checked APK. */
+    /**
+     * Opens the system's install screen for the checked APK. When Android does not let this app install yet, that screen
+     * offers 「設定」 itself and goes on once the player allows it. It copies the APK first, so it goes on even on Android 11,
+     * which closes this app when the permission changes (an app that opened the setting itself would lose its place there).
+     */
     fun install(apk: File) {
         val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".fileprovider", apk)
         val i = Intent(Intent.ACTION_VIEW)
@@ -134,8 +139,8 @@ class Updater(private val ctx: Context) {
         }
 
     private fun check(file: File, r: Update.Release) {
-        val want = r.sha256
-        if (want != null && Update.sha256(file) != want) throw UpdateException("取得したファイルが Release のものと違いました。もう一度お試しください")
+        val want = r.sha256 ?: throw UpdateException("Release の APK の SHA-256 が分からないため、更新できません")
+        if (Update.sha256(file) != want) throw UpdateException("取得したファイルが Release のものと違いました。もう一度お試しください")
         val info = archiveInfo(file) ?: throw UpdateException("取得したファイルが APK ではありませんでした")
         if (info.packageName != ctx.packageName) throw UpdateException("Release の APK が別のアプリのものでした")
         if (Update.normalize(info.versionName ?: "") != r.version) throw UpdateException("APK の版が Release の版と違いました")
@@ -151,7 +156,13 @@ class Updater(private val ctx: Context) {
 
     @Suppress("DEPRECATION")
     private fun archiveInfo(file: File): PackageInfo? {
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) PackageManager.GET_SIGNING_CERTIFICATES else 0
+        // Android 9 and 10 read an archive's certificates only when GET_SIGNATURES is asked for too (11 and later read them
+        // for GET_SIGNING_CERTIFICATES alone), so ask for both: signingInfo is filled either way.
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        } else {
+            0
+        }
         return ctx.packageManager.getPackageArchiveInfo(file.absolutePath, flags)
     }
 

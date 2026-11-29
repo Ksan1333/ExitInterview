@@ -145,6 +145,9 @@ fun main() {
     } finally {
         tmp.delete()
     }
+    check(Update.failedNote(null).contains("インターネット") && Update.failedNote(403).contains("多すぎ") && Update.failedNote(429).contains("多すぎ"),
+        "a failed check says whether it is the connection or too many questions to GitHub")
+    check(Update.failedNote(502).contains("HTTP 502") && !Update.failedNote(502).contains("インターネット"), "another error from GitHub is not blamed on the connection")
 
     println(if (fails == 0) "ALL OK" else "$fails FAILED")
     exitProcess(if (fails == 0) 0 else 1)
