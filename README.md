@@ -93,15 +93,15 @@ python3 tools/make_icon.py --ksanhub <scoop-bucket の icons フォルダ>
 
 | 置き方 | 初めての配置 | 2回目から | 配置した版の記録 |
 | --- | --- | --- | --- |
-| KsanHub の「AWS に配置」（PC・スマホ） | できない | できる | 残る（KsanHub に「配置済み・最新」と出る） |
+| KsanHub の「AWS に配置」（PC・スマホ） | できる（2026-11-29 から） | できる | 残る（KsanHub に「配置済み・最新」と出る） |
 | KsanHub の「CloudShell で配置」 | できる | できる | 残る |
 | CloudShell に `server/deploy.sh` の中身を貼り付ける | できる | できる | 残らない（KsanHub では「配置の版不明」） |
 
-初めての配置を KsanHub の「AWS に配置」でできないのは、KsanHub の配置用の鍵（PC の `ksanhub-pc-deploy`、スマホの CodeBuild のロール）が、この関数用の IAM ロール `exit-interview-lambda` を作れないためです。関数ができたあとは IAM に触らずに中身を入れ替えるので、同じ鍵で配置できます。
+KsanHub の配置用の鍵（PC の `ksanhub-pc-deploy`、スマホの CodeBuild のロール）は、2026-11-29 から、この関数用の IAM ロール `exit-interview-lambda` を作れます（`exit-interview-*` の権限を足した）。それより前に作った鍵では作れないので、PC は KsanHub の「AWS の鍵を設定」で鍵を作り直し、スマホは `Ksan1333/scoop-bucket` の `aws/setup-android-deploy.sh` を CloudShell でもう一度動かすと、新しい権限になります。関数ができたあとは、IAM に触らずに中身を入れ替えます。
 
 ### 手順
 
-1. 初回だけ：KsanHub の「Exit Interview（部屋サーバー）」で「CloudShell で配置」を押し、コピーされたコマンドを CloudShell に貼り付ける。
+1. KsanHub の「Exit Interview（部屋サーバー）」で「AWS に配置」を押す（初回も同じ。「CloudShell で配置」でもできる）。
 2. 最後に出る `https://…on.aws/k/…` の1行が、サーバーの URL。そのアドレスの部分（`/k/` の前まで）を `server-base.txt` に書いて APK を作る。
 3. 2回目から（`server` フォルダを直したあと）：KsanHub の「AWS に配置」を押す。URL は変わらないので、ゲーム側は何もしなくてよい。
 
@@ -116,8 +116,8 @@ KsanHub の一覧（`Ksan1333/scoop-bucket` の `catalog.json`）では、サー
 
 前の AWS アカウントは AWS の新しい申し込みの形式で、日本からはシドニー（ap-southeast-2）にしか置けませんでした（東京での作成は組織のルールで止まった）。2026-11-29 にそのアカウントを閉じ（シドニーのサーバーも消えた）、ふつうのアカウントを作り直して東京に置きます。東京なら 1 回の通信が約 0.27 秒から 0.04〜0.08 秒になります（この PC から測った値）。関数の URL は変わるので、新しいアドレスの APK が要ります（0.1.3 までの APK は、もうつながりません）。
 
-1. KsanHub の「Exit Interview（部屋サーバー）」で「CloudShell で配置」を押し、コピーされたコマンドを CloudShell に貼り付ける（新しいアカウントでは初めての配置なので、KsanHub の「AWS に配置」ではできない）。最後に「リージョン: ap-northeast-1」と新しい URL が出る。
-2. 続けて PC の KsanHub で「AWS に配置」を 1 回押す（中身は同じ。KsanHub が新しい URL を覚え、「配置済み・最新」の判定が新しいサーバーを見るようになる。それまでは前のアカウントの URL を見る）。
+1. KsanHub の「AWS の鍵を設定」で、新しいアカウントの配置用の鍵を作る（前のアカウントの鍵は使えない。CloudShell に 1 回貼る）。
+2. KsanHub の「Exit Interview（部屋サーバー）」で「AWS に配置」を押す（新しいアカウントでは初めての配置）。最後に「リージョン: ap-northeast-1」と新しい URL が出て、KsanHub が新しい URL を覚える（「配置済み・最新」の判定が新しいサーバーを見るようになる）。
 3. 新しいアドレス（`/k/` の前まで）を `server-base.txt`（控えは `Documents\Claude\.exitinterview\server-base.txt`）に書き、次の版の APK を作る（Release）。
 
 ### 合言葉でつなぐ（0.1.3 から）
