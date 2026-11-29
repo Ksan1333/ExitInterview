@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.ksan.exitinterview.app.GameApp
 import com.ksan.exitinterview.app.Overlay
 import com.ksan.exitinterview.app.Screen
+import com.ksan.exitinterview.app.UpdateStep
 import com.ksan.exitinterview.app.episodeOf
 import com.ksan.exitinterview.app.isTestMode
 import com.ksan.exitinterview.engine.Rules
@@ -201,6 +202,25 @@ private fun SettingsScreen(game: GameApp) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PlainButton("クリップボードから貼り付け", 15.sp) { game.pasteServer() }
             PlainButton("元に戻す", 15.sp, enabled = pasted) { game.clearServer() }
+        }
+        // the app's own update: only when this button is pressed (never when the app starts)
+        val step = game.updateStep
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Label("版 ${game.appVersion}", 15.sp, color = Ui.Dim)
+            when (step) {
+                UpdateStep.FOUND -> PlainButton("更新する", 15.sp, strong = true) { game.startUpdate() }
+                UpdateStep.READY -> PlainButton("インストール", 15.sp, strong = true) { game.installUpdate() }
+                else -> PlainButton("更新を確認", 15.sp, enabled = step != UpdateStep.CHECKING && step != UpdateStep.DOWNLOADING) { game.checkUpdate() }
+            }
+        }
+        if (game.updateNote.isNotEmpty()) {
+            Label(
+                game.updateNote,
+                14.sp,
+                Modifier.padding(horizontal = 32.dp),
+                color = if (step == UpdateStep.FAILED) Ui.Red else Ui.Dim,
+                align = TextAlign.Center,
+            )
         }
         PlainButton("戻る", 15.sp) { game.screen = Screen.TITLE }
     }

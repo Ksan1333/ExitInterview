@@ -75,7 +75,7 @@ KsanHub の「Exit Interview」は、このリポジトリの最新の Release �
    gh release create v0.1.0 dist\ExitInterview-0.1.0.apk --repo Ksan1333/ExitInterview --target main --title "Exit Interview 0.1.0" --notes-file docs\RELEASE_NOTES.md
    ```
 
-版を上げるときは、`app/build.gradle.kts` の `appVersion` と `versionCode`、[`docs/RELEASE_NOTES.md`](docs/RELEASE_NOTES.md) を書き換えます。KsanHub は Release のタグとアプリの版を比べて、更新があるかを決めます。
+版を上げるときは、`app/build.gradle.kts` の `appVersion` と `versionCode`、[`docs/RELEASE_NOTES.md`](docs/RELEASE_NOTES.md) を書き換えます。KsanHub は Release のタグとアプリの版を比べて、更新があるかを決めます。アプリの設定の「更新を確認」も、最新の Release のタグ（`v<版>`）と、添付の `.apk` を見ます（添付は APK 1 つだけにします。下書き・プレリリースは見ません）。
 
 ### ロゴ
 
@@ -118,7 +118,7 @@ KsanHub の一覧（`Ksan1333/scoop-bucket` の `catalog.json`）では、サー
 
 1. KsanHub の「AWS の鍵を設定」で、新しいアカウントの配置用の鍵を作る（前のアカウントの鍵は使えない。CloudShell に 1 回貼る）。
 2. KsanHub の「Exit Interview（部屋サーバー）」で「AWS に配置」を押す（新しいアカウントでは初めての配置）。最後に「リージョン: ap-northeast-1」と新しい URL が出て、KsanHub が新しい URL を覚える（「配置済み・最新」の判定が新しいサーバーを見るようになる）。
-3. 新しいアドレス（`/k/` の前まで）を `server-base.txt`（控えは `Documents\Claude\.exitinterview\server-base.txt`）に書き、次の版の APK を作る（Release）。
+3. 新しいアドレス（`/k/` の前まで）を `server-base.txt`（控えは `Documents\Claude\.exitinterview\server-base.txt`）に書き、次の版の APK を作る（Release）。東京のアドレスが入ったのは 0.2.0 から。
 
 ### 合言葉でつなぐ（0.1.3 から）
 
@@ -153,6 +153,9 @@ python3 server/local_server.py 8080
 | 遊ぶ | 2人で決めた合言葉を入れて「つなぐ」。同じ合言葉を入れた2人が同じ部屋に入る（話が違えば別の部屋） |
 | 続きから | 前の部屋に戻る（同じ合言葉を入れても戻れる） |
 | テスト部屋 | 動作確認用の小さな部屋。「1人で」は1台で2人分を切り替えて操作する。「2人で」も合言葉でつなぐ |
+| 設定 | 音のオン・オフ、サーバーの URL の貼り付け（予備）、今の版と「更新を確認」（下） |
+
+設定の「更新を確認」（0.2.0 から）は、押したときだけこのリポジトリの最新の Release を見ます（起動したときや定期的には確かめません）。新しい版があれば「更新する」で APK を取り、Release のファイルと同じか（GitHub の SHA-256）・このアプリか・Release の版か・同じ鍵の署名かを確かめてから、Android のインストールの画面を開きます。初めてのときは「この提供元のアプリを許可」の設定が開くので、オンにして戻るとインストールの画面に進みます。0.1.3 までには、このボタンはありません（KsanHub か Release の APK で入れ替えます）。
 
 | 操作 | すること |
 | --- | --- |
@@ -183,7 +186,7 @@ Python 3 の名前が `python3` でない PC（Windows など）では `PYTHON=p
 | 同期 | 2人が同時に操作しても取りこぼさないこと（メモリ内と HTTP 経由） |
 | サーバー | メモリ版と DynamoDB のモックに対する動作。`build.json` の返し方 |
 | 配置 | `server/deploy.sh` と `server/remove.sh` を、AWS のモック（moto）に対して最初から最後まで実行する（クローンから・貼り付け・Windows と同じ条件・KsanHub の配置用の鍵と同じ権限・消してからの再配置・環境が別のリージョンでも東京に置くこと・移したあとに前のリージョンのものだけを消すこと）。Linux と Git for Windows のどちらでも動く。本物の AWS では確かめていない |
-| サーバーの URL | アプリが URL と鍵を正しく読み分けること |
+| サーバーの URL・更新の確認 | アプリが URL と鍵を正しく読み分けること。設定の「更新を確認」の版の比べ方・Release の読み方（APK・SHA-256・下書きとプレリリースは見ない）・ファイルの SHA-256 |
 | アプリ | Android と Compose の代用品に対する型検査（実ビルドの代わりにはならない） |
 
 ## 今後の課題
@@ -192,11 +195,11 @@ Python 3 の名前が `python3` でない PC（Windows など）では `PYTHON=p
 
 ### 済み：持ち物（アイテム）をタップしたら、拡大する・メッセージを出す
 
-0.1.3 の次の版で入れました（「遊び方」の操作の表）。
+0.2.0 で入れました（「遊び方」の操作の表）。
 
 - 1回目のタップで選んで名前を出し、選んでいる持ち物をもう一度タップすると大きく見せる（説明・「裏返す」「閉じる」「選ぶのをやめる」）。場面のものをタップしたときの短いメッセージも出せる。どれも操作した人の画面だけに出る（ヒントは今までどおり2人の画面）。
 - 名前・説明・大きい絵・裏の絵は、第2話の持ち物にだけある。第1話の持ち物は、大きく見せても今までの絵だけ（`stage.pack` は作り直していない）。
-- 2人とも新しい APK に入れ替える必要がある（同じ APK を2人で使うため）。Release はまだ。
+- 2人とも新しい APK に入れ替える必要がある（同じ APK を2人で使うため）。
 
 ## 使っているもの
 

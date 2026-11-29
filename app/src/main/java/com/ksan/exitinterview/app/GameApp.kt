@@ -19,6 +19,7 @@ import com.ksan.exitinterview.engine.RoomException
 import com.ksan.exitinterview.engine.Rules
 import com.ksan.exitinterview.engine.ServerAddress
 import com.ksan.exitinterview.engine.Session
+import com.ksan.exitinterview.engine.Update
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,12 +29,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.IOException
 import java.util.UUID
 
 enum class Screen { LOADING, TITLE, TEST_MENU, MEET, SETTINGS, LOBBY, GAME, ENDING }
 
 enum class Overlay { NONE, MENU, HINT, ITEM, ASK }
+
+/** Where the app's own update is. It only moves when the player presses a button in the settings. */
+enum class UpdateStep { IDLE, CHECKING, LATEST, FOUND, DOWNLOADING, READY, FAILED }
 
 /**
  * One story, with its own stage pack and room modes. Episode 1 keeps the modes it always had ("main", "test"),
@@ -140,8 +145,21 @@ class GameApp(private val ctx: Context) {
     /** Which room the passphrase screen meets in ("main", or "test" from the test menu). */
     var meetMode by mutableStateOf("main")
 
+    private val updater = Updater(ctx)
+    private var updateFound: Update.Release? = null
+    private var updateApk: File? = null
+    private var installWhenAllowed = false
+
+    /** The installed version, shown in the settings next to 「更新を確認」. */
+    val appVersion: String get() = updater.version
+
+    /** The app's own update (see checkUpdate), and the line the settings show under its button. */
+    var updateStep by mutableStateOf(UpdateStep.IDLE)
+    var updateNote by mutableStateOf("")
+
     init {
         sfx.enabled = soundOn
+        scope.launch(Dispatchers.IO) { runCatching { updater.clean() } } // an APK left by an earlier update is of no use now
         prefs.edit().remove("pass_key").apply() // 0.1.2 kept a server key made from a passphrase; no longer used
         server = prefs.getString("server", null) ?: readAsset("server.txt")
         scope.launch {
@@ -718,10 +736,86 @@ class GameApp(private val ctx: Context) {
         server = readAsset("server.txt")
     }
 
+    // ---------------------------------------------------------------- the app's own update
+    // Only when the player presses 「更新を確認」 in the settings: never when the app starts and never on a timer.
+
+    /** 「更新を確認」: asks GitHub whether a newer version has been released. */
+    fun checkUpdate() {
+        if (updateStep == UpdateStep.CHECKING || updateStep == UpdateStep.DOWNLOADING) return
+        updateStep = UpdateStep.CHECKING
+        updateNote = "確認しています…"
+        scope.launch {
+            try {
+                val r = withContext(Dispatchers.IO) { updater.latest() }
+                if (r != null && Update.isNewer(r.version, appVersion)) {
+                    updateFound = r
+                    updateStep = UpdateStep.FOUND
+                    updateNote = "新しい版 ${r.version} があります（いまは $appVersion）"
+                } else {
+                    updateFound = null
+                    updateStep = UpdateStep.LATEST
+                    updateNote = "いまの版が最新です"
+                }
+            } catch (e: Exception) {
+                updateStep = UpdateStep.FAILED
+                updateNote = "確認できませんでした。インターネットにつながっているか確かめてください"
+            }
+        }
+    }
+
+    /** 「更新する」: downloads and checks the APK of the newer version, then opens the install screen. */
+    fun startUpdate() {
+        val r = updateFound ?: return
+        if (updateStep == UpdateStep.DOWNLOADING) return
+        updateStep = UpdateStep.DOWNLOADING
+        updateNote = "取得しています… 0%"
+        scope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) {
+                    updater.download(r) { p -> scope.launch { if (updateStep == UpdateStep.DOWNLOADING) updateNote = "取得しています… $p%" } }
+                }
+                updateApk = apk
+                updateStep = UpdateStep.READY
+                installUpdate()
+            } catch (e: UpdateException) {
+                updateStep = UpdateStep.FAILED
+                updateNote = e.message ?: "更新できませんでした"
+            } catch (e: Exception) {
+                updateStep = UpdateStep.FAILED
+                updateNote = "取得できませんでした。もう一度「更新を確認」から試してください"
+            }
+        }
+    }
+
+    /** 「インストール」: opens the install screen (first the setting that allows it, when Android asks for that). */
+    fun installUpdate() {
+        val apk = updateApk ?: return
+        if (!updater.canInstall()) {
+            installWhenAllowed = true
+            updateNote = "「この提供元のアプリを許可」をオンにして戻ると、インストールの画面が開きます"
+            try {
+                updater.openInstallPermission()
+            } catch (e: Exception) {
+                updateNote = "Android の設定で Exit Interview に「不明なアプリのインストール」を許可してから、「インストール」を押してください"
+            }
+            return
+        }
+        installWhenAllowed = false
+        try {
+            updater.install(apk)
+            updateNote = "インストールの画面で「更新」を押してください（閉じたときは「インストール」でもう一度開きます）"
+        } catch (e: Exception) {
+            updateStep = UpdateStep.FAILED
+            updateNote = "インストールの画面を開けませんでした"
+        }
+    }
+
     // ---------------------------------------------------------------- lifecycle
 
     fun onResume() {
         resumed = true
+        // back from the setting that allows installing: go on to the install screen the player was heading for
+        if (installWhenAllowed && updateStep == UpdateStep.READY && updater.canInstall()) installUpdate()
     }
 
     fun onPause() {

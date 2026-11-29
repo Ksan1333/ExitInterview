@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 設定の「更新を確認」で取った APK の置き場所（app/Updater.kt）。ほかの場所は見せない -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

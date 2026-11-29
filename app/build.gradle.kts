@@ -27,7 +27,7 @@ serverBaseDir.mkdirs()
 File(serverBaseDir, "server_base.txt").writeText(serverBase)
 
 // 版。GitHub の Release のタグ（v0.1.0）と同じにする。KsanHub はこれを比べて更新があるかを決める。上げるときは versionCode も 1 増やす
-val appVersion = "0.1.3"
+val appVersion = "0.2.0"
 
 android {
     namespace = "com.ksan.exitinterview"
@@ -38,7 +38,7 @@ android {
         applicationId = "com.ksan1333.exitinterview"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
+        versionCode = 5
         versionName = appVersion
     }
 

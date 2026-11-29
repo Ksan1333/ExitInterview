@@ -4,6 +4,7 @@ import com.ksan.exitinterview.engine.RoomClient
 import com.ksan.exitinterview.engine.Rules
 import com.ksan.exitinterview.engine.ServerAddress
 import com.ksan.exitinterview.engine.Session
+import com.ksan.exitinterview.engine.Update
 import kotlin.system.exitProcess
 
 /** Checks of engine parts that have nothing to do with the stages (so this file is free of spoilers). */
@@ -103,6 +104,48 @@ fun main() {
     } finally {
         srv.stop(0)
     }
+
+    // The app's own update (「更新を確認」 in the settings): versions, GitHub's releases/latest, and the file's SHA-256
+    val n = Update::normalize
+    check(n("v0.2.0") == "0.2.0" && n("0.2.0") == "0.2.0" && n(" V1.2 ") == "1.2" && n("0.2.0-beta") == "0.2.0", "a version tag is read with or without a v")
+    check(n("latest") == null && n("") == null && n("v") == null, "a tag that is not a version is refused")
+    val newer = Update::isNewer
+    check(newer("0.2.0", "0.1.3") && newer("v0.1.10", "0.1.9") && newer("0.2.1", "0.2") && newer("1.0.0", "0.9.9"), "a later version is newer")
+    check(!newer("0.1.3", "0.1.3") && !newer("v0.2", "0.2.0") && !newer("0.1.3", "0.2.0"), "the same or an earlier version is not")
+    check(!newer("abc", "0.1.0") && !newer("0.2.0", "") && !newer("", ""), "an unreadable version is never newer")
+    val digest = "30242478ff74c9a83edeb5202d49cf6852eab9080b3f22ac1b167ec97b95557a"
+    val apkUrl = "https://github.com/Ksan1333/ExitInterview/releases/download/v0.2.0/ExitInterview-0.2.0.apk"
+    fun release(tag: String, assets: String) =
+        """{"tag_name":"$tag","name":"Exit Interview 0.2.0","draft":false,"prerelease":false,"body":"変更\r\n- 第2話 \"x\"","assets":[$assets]}"""
+    val notes = """{"name":"notes.txt","size":10,"browser_download_url":"https://github.com/x/notes.txt"}"""
+    val apk = """{"name":"ExitInterview-0.2.0.apk","size":8763254,"digest":"sha256:$digest","content_type":"application/vnd.android.package-archive","browser_download_url":"$apkUrl"}"""
+    val r = Update.parseLatest(release("v0.2.0", "$notes,$apk"))
+    check(r != null && r.version == "0.2.0" && r.apkName == "ExitInterview-0.2.0.apk" && r.apkUrl == apkUrl && r.size == 8763254L && r.sha256 == digest,
+        "the latest release gives its version, its APK, the APK's size and SHA-256")
+    check(Update.parseLatest(release("v0.2.0", apk.replace("sha256:$digest", "SHA256:" + digest.uppercase())))?.sha256 == digest, "the SHA-256 is read in either case")
+    check(Update.parseLatest(release("v0.2.0", apk.replace("sha256:$digest", "sha1:abc")))?.sha256 == null &&
+        Update.parseLatest(release("v0.2.0", apk.replace(""""digest":"sha256:$digest",""", "")))?.sha256 == null, "a missing or other digest is left out")
+    check(Update.parseLatest(release("v0.2.0", notes)) == null && Update.parseLatest(release("v0.2.0", "")) == null, "a release without an APK gives nothing")
+    check(Update.parseLatest(release("latest", apk)) == null, "a release whose tag is not a version gives nothing")
+    check(Update.parseLatest(release("v0.2.0", apk).replace(""""prerelease":false""", """"prerelease":true""")) == null &&
+        Update.parseLatest(release("v0.2.0", apk).replace(""""draft":false""", """"draft":true""")) == null, "drafts and pre-releases are skipped")
+    check(Update.parseLatest(release("v0.2.0", apk.replace(apkUrl, "http://example.com/a.apk"))) == null, "an APK that is not on https is refused")
+    val notJson = try {
+        Update.parseLatest("<html>rate limited</html>")
+        false
+    } catch (e: Exception) {
+        true
+    }
+    check(notJson, "a reply that is not JSON is an error")
+    check(Update.sha256("abc".toByteArray()) == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of bytes is lower-case hex")
+    val tmp = java.io.File.createTempFile("update-check", ".apk")
+    try {
+        tmp.writeBytes(ByteArray(200_000) { (it % 251).toByte() })
+        check(Update.sha256(tmp) == Update.sha256(tmp.readBytes()), "SHA-256 of a file read in pieces equals that of its bytes")
+    } finally {
+        tmp.delete()
+    }
+
     println(if (fails == 0) "ALL OK" else "$fails FAILED")
     exitProcess(if (fails == 0) 0 else 1)
 }
